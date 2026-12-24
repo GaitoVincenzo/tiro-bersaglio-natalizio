@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tiro al Bersaglio Natalizio</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body {
+font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+background: linear-gradient(180deg, #0b1026 0%, #1b2a4a 60%, #eef5ff 100%);
+color: #fff; overflow: hidden; height: 100vh; display: flex; flex-direction: column;
+user-select: none; touch-action: manipulation;
+}
+#header {
+background: rgba(180, 20, 30, 0.9); padding: 10px;
+display: flex; justify-content: space-around; align-items: center;
+font-weight: bold; font-size: 1.1rem; z-index: 10;
+box-shadow: 0 4px 10px rgba(0,0,0,0.5); flex-wrap: wrap; gap: 5px;
+}
+.stat { background: rgba(0,0,0,0.3); padding: 5px 12px; border-radius: 20px; border: 1px solid #ffd700; }
+#combo { color: #ffd700; }
+#game-area { position: relative; flex-grow: 1; overflow: hidden; cursor: crosshair; }
+.target {
+position: absolute; font-size: 50px; cursor: pointer;
+transform: translate(-50%, -50%); transition: transform 0.1s;
+filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5)); z-index: 5;
+}
+.target:active { transform: translate(-50%, -50%) scale(0.8); }
+.golden { filter: drop-shadow(0 0 15px #ffd700) brightness(1.2); font-size: 55px; }
+.snowflake {
+position: absolute; top: -10px; color: white; pointer-events: none;
+z-index: 1; animation: fall linear infinite;
+}
+@keyframes fall { to { transform: translateY(105vh) rotate(360deg); } }
+#overlay {
+position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+background: rgba(0, 0, 0, 0.7); display: flex; flex-direction: column;
+justify-content: center; align-items: center; z-index: 20; text-align: center; padding: 20px;
+}
+h1 { font-size: 2.2rem; color: #ffd700; margin-bottom: 15px; text-shadow: 2px 2px #c0392b; }
+p { font-size: 1.1rem; margin-bottom: 20px; max-width: 500px; line-height: 1.5; }
+button {
+background: #27ae60; color: white; border: 3px solid #fff; padding: 15px 40px;
+font-size: 1.5rem; font-weight: bold; border-radius: 50px; cursor: pointer;
+box-shadow: 0 5px 15px rgba(0,0,0,0.5); transition: transform 0.2s, background 0.2s;
+}
+button:hover, button:active { background: #2ecc71; transform: scale(1.05); }
+.popup {
+position: absolute; font-weight: bold; font-size: 24px; pointer-events: none;
+z-index: 15; animation: floatUp 0.8s ease-out forwards;
+text-shadow: 2px 2px 0 #000;
+}
+@keyframes floatUp {
+0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+100% { opacity: 0; transform: translate(-50%, -150%) scale(1.5); }
+}
+.snowball {
+position: absolute; width: 20px; height: 20px; background: white;
+border-radius: 50%; pointer-events: none; z-index: 14;
+transform: translate(-50%, -50%); box-shadow: inset -3px -3px 5px rgba(0,0,0,0.2);
+animation: splat 0.3s ease-out forwards;
+}
+@keyframes splat {
+0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+100% { transform: translate(-50%, -50%) scale(2.5); opacity: 0; }
+}
+@media (max-width: 600px) {
+#header { font-size: 0.9rem; padding: 8px 5px; }
+.target { font-size: 45px; }
+h1 { font-size: 1.8rem; }
+}
+</style>
+</head>
+<body>
+<div id="header">
+<div class="stat">⏱️ <span id="time">60</span>s</div>
+<div class="stat">⭐ Punti: <span id="score">0</span></div>
+<div class="stat" id="combo">🔥 Combo x1</div>
+<div class="stat">🏆 Record: <span id="best">0</span></div>
+</div>
+<div id="game-area">
+<div id="overlay">
+<h1>🎄 Tiro al Bersaglio 🎯</h1>
+<p>Colpisci i bersagli natalizi con le palle di neve in 60 secondi!<br>
+⭐ <b>D'oro:</b> +50 punti<br>
+🎅 <b>Attenzione:</b> Non colpire Babbo Natale (-30 punti e azzera combo)!</p>
+<button id="start-btn">Inizia a Giocare</button>
+</div>
+</div>
+<script>
+const area = document.getElementById('game-area');
+const scoreEl = document.getElementById('score');
+const timeEl = document.getElementById('time');
+const comboEl = document.getElementById('combo');
+const bestEl = document.getElementById('best');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+let score = 0, timeLeft = 60, combo = 1, isPlaying = false;
+let gameInterval, spawnInterval;
+let bestScore = localStorage.getItem('xmasBest') || 0;
+bestEl.textContent = bestScore;
+const normalTargets = ['⛄', '🦌', '🎄', '⭐', '🎁', '🍬'];
+function createSnow() {
+for (let i = 0; i < 50; i++) {
+let snow = document.createElement('div');
+snow.className = 'snowflake';
+snow.textContent = '❄';
+snow.style.left = Math.random() * 100 + 'vw';
+snow.style.fontSize = (Math.random() * 15 + 10) + 'px';
+snow.style.opacity = Math.random() * 0.7 + 0.3;
+snow.style.animationDuration = (Math.random() * 5 + 5) + 's';
+snow.style.animationDelay = (Math.random() * 5) + 's';
+area.appendChild(snow);
+}
+}
+createSnow();
+function startGame() {
+score = 0; timeLeft = 60; combo = 1; isPlaying = true;
+updateUI();
+overlay.style.display = 'none';
+document.querySelectorAll('.target, .popup, .snowball').forEach(el => el.remove());
+gameInterval = setInterval(() => {
+timeLeft--;
+updateUI();
+if (timeLeft <= 0) endGame();
+}, 1000);
+spawnInterval = setInterval(spawnTarget, 700);
+spawnTarget(); spawnTarget();
+}
+function endGame() {
+isPlaying = false;
+clearInterval(gameInterval);
+clearInterval(spawnInterval);
+document.querySelectorAll('.target').forEach(el => el.remove());
+if (score > bestScore) {
+bestScore = score;
+localStorage.setItem('xmasBest', bestScore);
+bestEl.textContent = bestScore;
+}
+overlay.innerHTML = `
+<h1>⏰ Tempo Scaduto!</h1>
+<p>Hai totalizzato <b>${score}</b> punti!<br>Record attuale: <b>${bestScore}</b></p>
+<button id="restart-btn">Gioca Ancora</button>
+`;
+overlay.style.display = 'flex';
+document.getElementById('restart-btn').addEventListener('click', startGame);
+}
+function updateUI() {
+scoreEl.textContent = score;
+timeEl.textContent = timeLeft;
+comboEl.textContent = `🔥 Combo x${combo}`;
+timeEl.parentElement.style.color = timeLeft <= 10 ? '#ff4757' : '#fff';
+}
+function spawnTarget() {
+if (!isPlaying) return;
+const target = document.createElement('div');
+target.className = 'target';
+const rand = Math.random();
+let type = 'normal';
+if (rand < 0.15) {
+target.textContent = '🎅'; type = 'santa';
+} else if (rand < 0.25) {
+target.textContent = '🌟'; type = 'golden'; target.classList.add('golden');
+} else {
+target.textContent = normalTargets[Math.floor(Math.random() * normalTargets.length)];
+}
+const maxX = area.clientWidth - 60;
+const maxY = area.clientHeight - 60;
+let x = Math.random() * maxX + 30;
+let y = Math.random() * maxY + 30;
+target.style.left = x + 'px';
+target.style.top = y + 'px';
+area.appendChild(target);
+let dx = (Math.random() - 0.5) * 4;
+let dy = (Math.random() - 0.5) * 4;
+let moveInterval = setInterval(() => {
+if (!isPlaying || !target.parentNode) { clearInterval(moveInterval); return; }
+x += dx; y += dy;
+if (x < 30 || x > area.clientWidth - 30) dx *= -1;
+if (y < 30 || y > area.clientHeight - 30) dy *= -1;
+target.style.left = x + 'px';
+target.style.top = y + 'px';
+}, 30);
+setTimeout(() => {
+if (target.parentNode) {
+target.remove();
+clearInterval(moveInterval);
+if (type === 'normal' && isPlaying) { combo = 1; updateUI(); }
+}
+}, Math.random() * 1000 + 1500);
+const hitTarget = (e) => {
+e.preventDefault(); e.stopPropagation();
+if (!isPlaying) return;
+createSnowball(x, y);
+let points = 0; let color = '#2ecc71';
+if (type === 'santa') {
+points = -30; combo = 1; color = '#ff4757';
+} else if (type === 'golden') {
+points = 50 * combo; combo++; color = '#ffd700';
+} else {
+points = 10 * combo; combo++;
+}
+score += points;
+if (score < 0) score = 0;
+showPopup(x, y, (points > 0 ? '+' : '') + points, color);
+updateUI();
+target.remove();
+clearInterval(moveInterval);
+};
+target.addEventListener('mousedown', hitTarget);
+target.addEventListener('touchstart', hitTarget, {passive: false});
+}
+function showPopup(x, y, text, color) {
+const popup = document.createElement('div');
+popup.className = 'popup';
+popup.textContent = text;
+popup.style.left = x + 'px';
+popup.style.top = y + 'px';
+popup.style.color = color;
+area.appendChild(popup);
+setTimeout(() => popup.remove(), 800);
+}
+function createSnowball(x, y) {
+const ball = document.createElement('div');
+ball.className = 'snowball';
+ball.style.left = x + 'px';
+ball.style.top = y + 'px';
+area.appendChild(ball);
+setTimeout(() => ball.remove(), 300);
+}
+area.addEventListener('mousedown', (e) => {
+if (!isPlaying || e.target !== area) return;
+const rect = area.getBoundingClientRect();
+createSnowball(e.clientX - rect.left, e.clientY - rect.top);
+combo = 1; updateUI();
+});
+area.addEventListener('touchstart', (e) => {
+if (!isPlaying || e.target !== area) return;
+const rect = area.getBoundingClientRect();
+const touch = e.touches[0];
+createSnowball(touch.clientX - rect.left, touch.clientY - rect.top);
+combo = 1; updateUI();
+}, {passive: true});
+startBtn.addEventListener('click', startGame);
+</script>
+</body>
+</html>
